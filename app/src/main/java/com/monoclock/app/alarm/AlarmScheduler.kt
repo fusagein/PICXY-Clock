@@ -1,6 +1,7 @@
 package com.monoclock.app.alarm
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,22 +13,27 @@ import com.monoclock.app.util.TimeFormatters
 
 object AlarmScheduler {
 
-    const val CHANNEL_ID = "monoclock_alarm_channel"
+    const val CHANNEL_ID = "monoclock_alarm_channel_v2"
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_ALARM_LABEL = "extra_alarm_label"
     const val EXTRA_ALARM_HOUR = "extra_alarm_hour"
     const val EXTRA_ALARM_MINUTE = "extra_alarm_minute"
+    const val EXTRA_IS_TIMER = "extra_is_timer"
+    const val EXTRA_IS_PREVIEW = "extra_is_preview"
+    const val TIMER_ALARM_ID = 990001
 
     fun ensureNotificationChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "MonoClock Alarms",
+                "MonoClock Alarms & Timers",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Active alarm and timer alerts"
+                description = "Full-screen alarm and timer alerts"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
+                setBypassDnd(true)
                 setSound(null, null)
             }
             nm.createNotificationChannel(channel)
@@ -50,7 +56,8 @@ object AlarmScheduler {
             triggerAtMillis = triggerAt,
             label = alarm.label.ifBlank { "Alarm" },
             hour = alarm.hour,
-            minute = alarm.minute
+            minute = alarm.minute,
+            isTimer = false
         )
     }
 
@@ -62,8 +69,26 @@ object AlarmScheduler {
             triggerAtMillis = triggerAt,
             label = if (label.isBlank()) "Snoozed Alarm" else "$label (Snooze)",
             hour = -1,
-            minute = -1
+            minute = -1,
+            isTimer = false
         )
+    }
+
+    fun scheduleTimer(context: Context, durationMs: Long, label: String = "Timer Complete") {
+        val triggerAt = System.currentTimeMillis() + durationMs.coerceAtLeast(1000L)
+        scheduleExact(
+            context = context,
+            alarmId = TIMER_ALARM_ID,
+            triggerAtMillis = triggerAt,
+            label = label,
+            hour = -1,
+            minute = -1,
+            isTimer = true
+        )
+    }
+
+    fun cancelTimer(context: Context) {
+        cancel(context, TIMER_ALARM_ID)
     }
 
     private fun scheduleExact(
@@ -72,7 +97,8 @@ object AlarmScheduler {
         triggerAtMillis: Long,
         label: String,
         hour: Int,
-        minute: Int
+        minute: Int,
+        isTimer: Boolean
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -80,6 +106,7 @@ object AlarmScheduler {
             putExtra(EXTRA_ALARM_LABEL, label)
             putExtra(EXTRA_ALARM_HOUR, hour)
             putExtra(EXTRA_ALARM_MINUTE, minute)
+            putExtra(EXTRA_IS_TIMER, isTimer)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,

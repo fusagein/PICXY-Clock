@@ -5,8 +5,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Color
 import android.media.AudioAttributes
-import android.media.Ringtone
+import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -17,15 +18,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,36 +29,63 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.monoclock.app.R
+import com.monoclock.app.data.AlertBackgroundPreset
+import com.monoclock.app.data.AppSettings
+import com.monoclock.app.data.ClockStorage
+import com.monoclock.app.ui.components.AlertBackgroundLayer
 import com.monoclock.app.ui.theme.MonoClockTheme
 import com.monoclock.app.ui.theme.MonoColors
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class AlarmAlertActivity : ComponentActivity() {
 
-    private var ringtone: Ringtone? = null
+    private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
+    private var fadeJob: Job? = null
+    private var silenceJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -76,22 +98,46 @@ class AlarmAlertActivity : ComponentActivity() {
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             )
         }
 
-        val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, 0)
-        val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "Alarm"
+        val storage = ClockStorage(this)
+        val settings = storage.loadSettings()
 
-        startAlarmFeedback()
+        val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, 0)
+        val isTimer = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TIMER, false)
+        val isPreview = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_PREVIEW, false)
+        val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL)
+            ?: if (isTimer) "Timer Complete" else "Alarm"
+
+        if (!isPreview) {
+            startAlarmFeedback(settings, isTimer)
+            if (settings.autoSilenceMinutes > 0) {
+                silenceJob = lifecycleScope.launch {
+                    delay(settings.autoSilenceMinutes * 60_000L)
+                    stopAlarmFeedback(alarmId)
+                    finish()
+                }
+            }
+        }
 
         setContent {
             MonoClockTheme {
                 AlarmRingingScreen(
                     label = label,
-                    onSnooze = {
+                    isTimer = isTimer,
+                    isPreview = isPreview,
+                    settings = settings,
+                    onSecondaryAction = {
                         stopAlarmFeedback(alarmId)
-                        AlarmScheduler.scheduleSnooze(this, alarmId, label, 10)
+                        if (!isPreview) {
+                            if (isTimer) {
+                                AlarmScheduler.scheduleTimer(this, 60_000L, "Timer +1m")
+                            } else {
+                                AlarmScheduler.scheduleSnooze(this, alarmId, label, settings.snoozeMinutes)
+                            }
+                        }
                         finish()
                     },
                     onDismiss = {
@@ -103,45 +149,87 @@ class AlarmAlertActivity : ComponentActivity() {
         }
     }
 
-    private fun startAlarmFeedback() {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    private fun startAlarmFeedback(settings: AppSettings, isTimer: Boolean) {
+        val customUriStr = if (isTimer) settings.timerSoundUri else settings.alarmRingtoneUri
+        val uri: Uri? = if (customUriStr.isNotBlank()) {
+            Uri.parse(customUriStr)
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
-                audioAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    isLooping = true
-                }
-                play()
-            }
-        } catch (_: Exception) {
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         }
 
-        try {
-            vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (uri != null) {
+            try {
+                val targetVol = (settings.alarmVolumePercent.coerceIn(10, 100) / 100f)
+                val startVol = if (settings.gradualVolume) 0.08f else targetVol
+
+                val player = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    setDataSource(this@AlarmAlertActivity, uri)
+                    isLooping = true
+                    setVolume(startVol, startVol)
+                    prepare()
+                    start()
+                }
+                mediaPlayer = player
+
+                if (settings.gradualVolume) {
+                    fadeJob = lifecycleScope.launch {
+                        val steps = 30
+                        for (i in 1..steps) {
+                            delay(500L)
+                            val frac = i / steps.toFloat()
+                            val v = startVol + (targetVol - startVol) * frac
+                            runCatching { player.setVolume(v, v) }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
             }
-            val pattern = longArrayOf(0, 500, 500)
-            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
-        } catch (_: Exception) {
+        }
+
+        if (settings.vibrateOnAlert) {
+            try {
+                vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+                val pattern = if (isTimer) longArrayOf(0, 350, 250, 350, 600) else longArrayOf(0, 500, 500)
+                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun stopAlarmFeedback(alarmId: Int) {
-        ringtone?.stop()
+        fadeJob?.cancel()
+        silenceJob?.cancel()
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
         vibrator?.cancel()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(alarmId + 20000)
     }
 
     override fun onDestroy() {
-        ringtone?.stop()
+        fadeJob?.cancel()
+        silenceJob?.cancel()
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
         vibrator?.cancel()
         super.onDestroy()
     }
@@ -150,82 +238,130 @@ class AlarmAlertActivity : ComponentActivity() {
 @Composable
 private fun AlarmRingingScreen(
     label: String,
-    onSnooze: () -> Unit,
+    isTimer: Boolean,
+    isPreview: Boolean,
+    settings: AppSettings,
+    onSecondaryAction: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val transition = rememberInfiniteTransition(label = "alarm_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-    val nowText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+    var nowText by remember {
+        mutableStateOf(
+            LocalTime.now().format(
+                DateTimeFormatter.ofPattern(if (settings.is24Hour) "HH:mm" else "hh:mm", Locale.US)
+            )
+        )
+    }
+    LaunchedEffect(settings.is24Hour) {
+        while (true) {
+            nowText = LocalTime.now().format(
+                DateTimeFormatter.ofPattern(if (settings.is24Hour) "HH:mm" else "hh:mm", Locale.US)
+            )
+            delay(1000L)
+        }
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MonoColors.PureBlack)
-            .padding(horizontal = 32.dp, vertical = 64.dp)
-    ) {
+    val bgPreset: AlertBackgroundPreset = if (isTimer) settings.timerBackground else settings.alarmBackground
+    val customImgPath: String = if (isTimer) settings.timerCustomImagePath else settings.alarmCustomImagePath
+    val dimPercent: Int = if (isTimer) settings.timerOverlayDimPercent else settings.alarmOverlayDimPercent
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AlertBackgroundLayer(
+            preset = bgPreset,
+            customImagePath = customImgPath,
+            dimPercent = dimPercent
+        )
+
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "ALARM",
-                style = MaterialTheme.typography.labelMedium,
-                color = MonoColors.TextSecondary
-            )
-
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(280.dp)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val maxRadius = size.minDimension / 2f
-                    drawCircle(
-                        color = MonoColors.PureWhite.copy(alpha = 0.14f * pulse),
-                        radius = maxRadius * pulse,
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawCircle(
-                        color = MonoColors.PureWhite.copy(alpha = 0.45f),
-                        radius = maxRadius * 0.76f,
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = nowText,
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MonoColors.PureWhite
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = label.ifBlank { "Alarm" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MonoColors.TextSecondary
-                    )
-                }
+            // Top Minimalist Pill Badge
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MonoColors.PureBlack.copy(alpha = 0.55f))
+                    .border(1.dp, MonoColors.PureWhite.copy(alpha = 0.16f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isTimer) R.drawable.ic_tabler_hourglass else R.drawable.ic_tabler_alarm
+                    ),
+                    contentDescription = null,
+                    tint = MonoColors.PureWhite,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        isPreview && isTimer -> "TIMER PREVIEW"
+                        isPreview -> "ALARM PREVIEW"
+                        isTimer -> "TIMER COMPLETE"
+                        else -> "ALARM"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MonoColors.PureWhite
+                )
             }
 
+            // Center Hero Readout
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (isTimer) "00:00" else nowText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 84.sp,
+                        lineHeight = 88.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-3.5).sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MonoColors.PureWhite
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = label.ifBlank { if (isTimer) "Time's up" else "Alarm" },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MonoColors.OffWhite.copy(alpha = 0.85f)
+                )
+            }
+
+            // Bottom Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 OutlinedButton(
-                    onClick = onSnooze,
+                    onClick = onSecondaryAction,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, MonoColors.SubtleBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MonoColors.PureWhite),
+                    border = BorderStroke(1.dp, MonoColors.PureWhite.copy(alpha = 0.35f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MonoColors.PureBlack.copy(alpha = 0.55f),
+                        contentColor = MonoColors.PureWhite
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(58.dp)
                 ) {
-                    Text("Snooze 10m", style = MaterialTheme.typography.labelLarge)
+                    Icon(
+                        painter = painterResource(
+                            if (isTimer) R.drawable.ic_tabler_plus else R.drawable.ic_tabler_zzz
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isTimer) "+1 Min" else "Snooze ${settings.snoozeMinutes}m",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
+
                 Button(
                     onClick = onDismiss,
                     shape = CircleShape,
@@ -237,7 +373,16 @@ private fun AlarmRingingScreen(
                         .weight(1f)
                         .height(58.dp)
                 ) {
-                    Text("Dismiss", style = MaterialTheme.typography.labelLarge)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_tabler_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isPreview) "Close" else "Dismiss",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }
