@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MonoClock"
+rootProject.name = "PICXYClock"
 include(":app")

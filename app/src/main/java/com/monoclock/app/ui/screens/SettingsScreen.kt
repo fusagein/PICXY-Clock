@@ -84,10 +84,10 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text("SETTINGS", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
-                    Text("MonoClock Control", style = MaterialTheme.typography.titleLarge, color = MonoColors.PureWhite)
+                    Text("PICXY Clock Control", style = MaterialTheme.typography.titleLarge, color = MonoColors.PureWhite)
                 }
             }
-            Text("v1.1.0", style = MaterialTheme.typography.labelSmall, color = MonoColors.TextMuted)
+            Text("v1.2.0", style = MaterialTheme.typography.labelSmall, color = MonoColors.TextMuted)
         }
 
         LazyColumn(
@@ -579,7 +579,7 @@ fun PermissionsSetupSheetContent(
             Column {
                 Text("Reliable Alarm Permissions", style = MaterialTheme.typography.titleLarge, color = MonoColors.PureWhite)
                 Text(
-                    text = "Allow MonoClock to wake & show over lock screen",
+                    text = "Allow PICXY Clock to wake & show over lock screen",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MonoColors.TextSecondary
                 )

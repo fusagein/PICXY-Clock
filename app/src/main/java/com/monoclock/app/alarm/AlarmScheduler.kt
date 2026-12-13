@@ -27,7 +27,7 @@ object AlarmScheduler {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "MonoClock Alarms & Timers",
+                "PICXY Clock Alarms & Timers",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Full-screen alarm and timer alerts"

@@ -62,7 +62,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
             val notification = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL_ID)
                 .setSmallIcon(if (isTimer) R.drawable.ic_tabler_hourglass else R.drawable.ic_tabler_alarm)
-                .setContentTitle(if (isTimer) "MonoClock Timer" else "MonoClock Alarm")
+                .setContentTitle(if (isTimer) "PICXY Clock Timer" else "PICXY Clock Alarm")
                 .setContentText(label)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
