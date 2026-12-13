@@ -1,5 +1,6 @@
 package com.monoclock.app.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -13,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,35 +30,54 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.monoclock.app.R
 import com.monoclock.app.ui.theme.MonoColors
-import kotlin.math.cos
-import kotlin.math.sin
 
-enum class NavTab(val label: String) {
-    CLOCK("Clock"),
-    ALARM("Alarm"),
-    STOPWATCH("Stopwatch"),
-    TIMER("Timer")
+val LocalHapticsEnabled = compositionLocalOf { true }
+val LocalAnimScale = compositionLocalOf { 1.0f }
+
+enum class NavTab(val label: String, @DrawableRes val iconRes: Int) {
+    CLOCK("Clock", R.drawable.ic_tabler_clock),
+    ALARM("Alarm", R.drawable.ic_tabler_alarm),
+    STOPWATCH("Stopwatch", R.drawable.ic_tabler_stopwatch),
+    TIMER("Timer", R.drawable.ic_tabler_hourglass)
+}
+
+@Composable
+fun TablerIcon(
+    @DrawableRes resId: Int,
+    tint: Color = MonoColors.PureWhite,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier
+) {
+    Icon(
+        painter = painterResource(resId),
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier.size(size)
+    )
 }
 
 @Composable
@@ -66,8 +85,18 @@ fun AnimatedDigitText(
     text: String,
     style: TextStyle,
     color: Color = MonoColors.PureWhite,
+    animate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val scale = LocalAnimScale.current
+    if (!animate) {
+        Text(text = text, style = style, color = color, modifier = modifier)
+        return
+    }
+    val inMs = (150 * scale).toInt().coerceIn(70, 320)
+    val outMs = (120 * scale).toInt().coerceIn(60, 260)
+    val stiff = (500f / scale).coerceIn(220f, 900f)
+
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         text.forEachIndexed { index, char ->
             if (char.isDigit()) {
@@ -75,13 +104,13 @@ fun AnimatedDigitText(
                     targetState = char,
                     transitionSpec = {
                         (slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = stiff),
                             initialOffsetY = { it / 2 }
-                        ) + fadeIn(tween(150))) togetherWith
+                        ) + fadeIn(tween(inMs))) togetherWith
                             (slideOutVertically(
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = stiff),
                                 targetOffsetY = { -it / 2 }
-                            ) + fadeOut(tween(120))) using SizeTransform(clip = false)
+                            ) + fadeOut(tween(outMs))) using SizeTransform(clip = false)
                     },
                     label = "digit_$index"
                 ) { targetChar ->
@@ -101,14 +130,15 @@ fun MinimalToggle(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsOn = LocalHapticsEnabled.current
     val trackColor by animateColorAsState(
         targetValue = if (checked) MonoColors.PureWhite else MonoColors.SurfaceElevated,
-        animationSpec = tween(220),
+        animationSpec = tween(200),
         label = "toggle_track"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) MonoColors.PureBlack else MonoColors.TextSecondary,
-        animationSpec = tween(220),
+        animationSpec = tween(200),
         label = "toggle_thumb"
     )
     val thumbOffset by animateDpAsState(
@@ -134,7 +164,7 @@ fun MinimalToggle(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.CenterStart
@@ -155,9 +185,11 @@ fun MinimalPillButton(
     onClick: () -> Unit,
     primary: Boolean = true,
     enabled: Boolean = true,
+    @DrawableRes iconRes: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsOn = LocalHapticsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -184,7 +216,7 @@ fun MinimalPillButton(
         label = "pill_fg"
     )
 
-    Box(
+    Row(
         modifier = modifier
             .scale(scale)
             .height(54.dp)
@@ -200,12 +232,17 @@ fun MinimalPillButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (iconRes != null) {
+            TablerIcon(resId = iconRes, tint = fg, size = 18.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Text(text = text, style = MaterialTheme.typography.labelLarge, color = fg)
     }
 }
@@ -214,11 +251,13 @@ fun MinimalPillButton(
 fun MinimalIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
+    size: Dp = 40.dp,
     filled: Boolean = false,
+    showBadgeDot: Boolean = false,
     content: @Composable (Color) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsOn = LocalHapticsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -227,27 +266,38 @@ fun MinimalIconButton(
         label = "icon_btn_scale"
     )
 
-    Box(
-        modifier = modifier
-            .scale(scale)
-            .size(size)
-            .clip(CircleShape)
-            .background(if (filled) MonoColors.PureWhite else MonoColors.SurfaceElevated)
-            .border(
-                width = 1.dp,
-                color = if (filled) MonoColors.PureWhite else MonoColors.Hairline,
-                shape = CircleShape
+    Box(modifier = modifier.scale(scale)) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(if (filled) MonoColors.PureWhite else MonoColors.SurfaceElevated)
+                .border(
+                    width = 1.dp,
+                    color = if (filled) MonoColors.PureWhite else MonoColors.Hairline,
+                    shape = CircleShape
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null
+                ) {
+                    if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            content(if (filled) MonoColors.PureBlack else MonoColors.PureWhite)
+        }
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(MonoColors.PureWhite)
+                    .border(1.5.dp, MonoColors.PureBlack, CircleShape)
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        content(if (filled) MonoColors.PureBlack else MonoColors.PureWhite)
+        }
     }
 }
 
@@ -257,6 +307,7 @@ fun MinimalBottomBar(
     onSelect: (NavTab) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsOn = LocalHapticsEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -298,7 +349,7 @@ fun MinimalBottomBar(
                             indication = null
                         ) {
                             if (!isSelected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(tab)
                             }
                         }
@@ -312,7 +363,7 @@ fun MinimalBottomBar(
                             .background(MonoColors.PureWhite.copy(alpha = 0.12f * pillAlpha)),
                         contentAlignment = Alignment.Center
                     ) {
-                        TabGlyph(tab = tab, color = contentColor, modifier = Modifier.size(18.dp))
+                        TablerIcon(resId = tab.iconRes, tint = contentColor, size = 19.dp)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -327,81 +378,14 @@ fun MinimalBottomBar(
 }
 
 @Composable
-fun TabGlyph(tab: NavTab, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val stroke = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.42f
-
-        when (tab) {
-            NavTab.CLOCK -> {
-                drawCircle(color = color, radius = r, center = Offset(cx, cy), style = stroke)
-                drawLine(color, Offset(cx, cy), Offset(cx, cy - r * 0.56f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx, cy), Offset(cx + r * 0.42f, cy + r * 0.18f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavTab.ALARM -> {
-                drawCircle(color = color, radius = r * 0.85f, center = Offset(cx, cy + r * 0.08f), style = stroke)
-                drawLine(color, Offset(cx, cy + r * 0.08f), Offset(cx, cy - r * 0.36f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx, cy + r * 0.08f), Offset(cx + r * 0.34f, cy + r * 0.25f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx - r * 0.92f, cy - r * 0.55f), Offset(cx - r * 0.45f, cy - r * 0.95f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx + r * 0.92f, cy - r * 0.55f), Offset(cx + r * 0.45f, cy - r * 0.95f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavTab.STOPWATCH -> {
-                drawCircle(color = color, radius = r * 0.85f, center = Offset(cx, cy + r * 0.12f), style = stroke)
-                drawLine(color, Offset(cx - r * 0.28f, cy - r * 0.95f), Offset(cx + r * 0.28f, cy - r * 0.95f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx, cy + r * 0.12f), Offset(cx + r * 0.38f, cy - r * 0.26f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavTab.TIMER -> {
-                val topY = cy - r * 0.88f
-                val botY = cy + r * 0.88f
-                val halfW = r * 0.68f
-                drawLine(color, Offset(cx - halfW, topY), Offset(cx + halfW, topY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx - halfW, botY), Offset(cx + halfW, botY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx - halfW * 0.85f, topY), Offset(cx + halfW * 0.85f, botY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(color, Offset(cx + halfW * 0.85f, topY), Offset(cx - halfW * 0.85f, botY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-        }
-    }
-}
-
-@Composable
-fun PlusGlyph(color: Color, modifier: Modifier = Modifier.size(16.dp)) {
-    Canvas(modifier = modifier) {
-        val stroke = 1.8.dp.toPx()
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val half = size.minDimension * 0.36f
-        drawLine(color, Offset(cx - half, cy), Offset(cx + half, cy), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(cx, cy - half), Offset(cx, cy + half), strokeWidth = stroke, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-fun CloseGlyph(color: Color, modifier: Modifier = Modifier.size(14.dp)) {
-    Canvas(modifier = modifier) {
-        val stroke = 1.6.dp.toPx()
-        val pad = size.minDimension * 0.22f
-        drawLine(color, Offset(pad, pad), Offset(size.width - pad, size.height - pad), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(size.width - pad, pad), Offset(pad, size.height - pad), strokeWidth = stroke, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-fun AnalogDialGlyph(color: Color, modifier: Modifier = Modifier.size(16.dp)) {
-    Canvas(modifier = modifier) {
-        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.42f
-        drawCircle(color = color, radius = r, center = Offset(cx, cy), style = stroke)
-        for (i in 0 until 4) {
-            val angle = Math.toRadians(i * 90.0)
-            val x1 = cx + (r * 0.68f * cos(angle)).toFloat()
-            val y1 = cy + (r * 0.68f * sin(angle)).toFloat()
-            val x2 = cx + (r * 0.95f * cos(angle)).toFloat()
-            val y2 = cy + (r * 0.95f * sin(angle)).toFloat()
-            drawLine(color, Offset(x1, y1), Offset(x2, y2), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
-        }
-    }
+fun ProvideMonoPreferences(
+    hapticsEnabled: Boolean,
+    animScale: Float,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalAnimScale provides animScale,
+        content = content
+    )
 }
