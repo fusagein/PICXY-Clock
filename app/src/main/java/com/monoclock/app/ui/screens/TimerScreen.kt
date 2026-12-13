@@ -1,12 +1,8 @@
 package com.monoclock.app.ui.screens
 
 import android.content.Context
-import android.media.RingtoneManager
-import android.os.Build
+import android.content.Intent
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -34,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,8 +55,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.monoclock.app.R
+import com.monoclock.app.alarm.AlarmAlertActivity
+import com.monoclock.app.alarm.AlarmScheduler
 import com.monoclock.app.ui.components.AnimatedDigitText
+import com.monoclock.app.ui.components.LocalHapticsEnabled
+import com.monoclock.app.ui.components.MinimalIconButton
 import com.monoclock.app.ui.components.MinimalPillButton
+import com.monoclock.app.ui.components.TablerIcon
 import com.monoclock.app.ui.theme.MonoColors
 import com.monoclock.app.util.TimeFormatters
 
@@ -95,50 +98,57 @@ class TimerState {
         return ((h * 3600L) + (m * 60L) + s) * 1000L
     }
 
-    fun startFromInput() {
+    fun startFromInput(context: Context) {
         val ms = parsedInputMs()
         if (ms <= 0L) return
-        startWithDuration(ms)
+        startWithDuration(context, ms)
     }
 
-    fun startWithDuration(ms: Long) {
+    fun startWithDuration(context: Context, ms: Long) {
         totalDurationMs = ms
         remainingMs = ms
         endRealtimeMs = SystemClock.elapsedRealtime() + ms
         isActiveSession = true
         isRunning = true
         isFinished = false
+        AlarmScheduler.scheduleTimer(context, ms, "Timer Complete")
     }
 
-    fun togglePauseResume() {
+    fun togglePauseResume(context: Context) {
         if (isFinished) {
-            reset()
+            reset(context)
             return
         }
         val now = SystemClock.elapsedRealtime()
         if (isRunning) {
             remainingMs = (endRealtimeMs - now).coerceAtLeast(0L)
             isRunning = false
+            AlarmScheduler.cancelTimer(context)
         } else {
             endRealtimeMs = now + remainingMs
             isRunning = true
+            AlarmScheduler.scheduleTimer(context, remainingMs, "Timer Complete")
         }
     }
 
-    fun addOneMinute() {
+    fun addOneMinute(context: Context) {
         val extra = 60_000L
         totalDurationMs += extra
         remainingMs += extra
-        if (isRunning) endRealtimeMs += extra
+        if (isRunning) {
+            endRealtimeMs += extra
+            AlarmScheduler.scheduleTimer(context, (endRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(1000L), "Timer Complete")
+        }
         isFinished = false
     }
 
-    fun reset() {
+    fun reset(context: Context) {
         isRunning = false
         isActiveSession = false
         isFinished = false
         remainingMs = 0L
         totalDurationMs = 0L
+        AlarmScheduler.cancelTimer(context)
     }
 
     fun tickFrame(): Boolean {
@@ -155,14 +165,29 @@ class TimerState {
 }
 
 @Composable
-fun TimerScreen(state: TimerState) {
+fun TimerScreen(
+    state: TimerState,
+    animateDigits: Boolean,
+    hasMissingPermissions: Boolean,
+    onOpenSettings: () -> Unit
+) {
     val context = LocalContext.current
 
     LaunchedEffect(state.isRunning) {
         while (state.isRunning) {
             withFrameNanos {
                 val justFinished = state.tickFrame()
-                if (justFinished) triggerTimerCompleteFeedback(context)
+                if (justFinished) {
+                    AlarmScheduler.cancelTimer(context)
+                    context.startActivity(
+                        Intent(context, AlarmAlertActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra(AlarmScheduler.EXTRA_ALARM_ID, AlarmScheduler.TIMER_ALARM_ID)
+                            putExtra(AlarmScheduler.EXTRA_IS_TIMER, true)
+                            putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, "Timer Complete")
+                        }
+                    )
+                }
             }
         }
     }
@@ -181,13 +206,24 @@ fun TimerScreen(state: TimerState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("TIMER", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
-            if (state.isActiveSession) {
-                Text(
-                    text = if (state.isFinished) "DONE" else if (state.isRunning) "RUNNING" else "PAUSED",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MonoColors.PureWhite
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TIMER", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
+                if (state.isActiveSession) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (state.isFinished) "DONE" else if (state.isRunning) "RUNNING" else "PAUSED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MonoColors.PureWhite
+                    )
+                }
+            }
+
+            MinimalIconButton(
+                onClick = onOpenSettings,
+                size = 36.dp,
+                showBadgeDot = hasMissingPermissions
+            ) { tint ->
+                TablerIcon(R.drawable.ic_tabler_settings, tint = tint, size = 18.dp)
             }
         }
 
@@ -200,14 +236,20 @@ fun TimerScreen(state: TimerState) {
             modifier = Modifier.weight(1f),
             label = "timer_mode"
         ) { active ->
-            if (active) TimerRunningContent(state = state) else TimerSetupContent(state = state)
+            if (active) {
+                TimerRunningContent(state = state, animateDigits = animateDigits)
+            } else {
+                TimerSetupContent(state = state)
+            }
         }
     }
 }
 
 @Composable
 private fun TimerSetupContent(state: TimerState) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val hapticsOn = LocalHapticsEnabled.current
     val padded = state.inputDigits.padStart(6, '0')
     val hh = padded.substring(0, 2)
     val mm = padded.substring(2, 4)
@@ -250,8 +292,8 @@ private fun TimerSetupContent(state: TimerState) {
                             .background(MonoColors.SurfaceElevated)
                             .border(1.dp, MonoColors.Hairline, CircleShape)
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                state.startWithDuration(durationMs)
+                                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                state.startWithDuration(context, durationMs)
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
@@ -265,7 +307,7 @@ private fun TimerSetupContent(state: TimerState) {
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
             listOf("7", "8", "9"),
-            listOf("C", "0", "⌫")
+            listOf("C", "0", "DEL")
         )
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             rows.forEach { row ->
@@ -275,26 +317,30 @@ private fun TimerSetupContent(state: TimerState) {
                             modifier = Modifier
                                 .size(68.dp)
                                 .clip(CircleShape)
-                                .background(if (key == "C" || key == "⌫") MonoColors.SurfaceDark else MonoColors.SurfaceElevated)
+                                .background(if (key == "C" || key == "DEL") MonoColors.SurfaceDark else MonoColors.SurfaceElevated)
                                 .border(1.dp, MonoColors.Hairline, CircleShape)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     when (key) {
                                         "C" -> state.clearInput()
-                                        "⌫" -> state.backspace()
+                                        "DEL" -> state.backspace()
                                         else -> state.appendDigit(key)
                                     }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = key,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.Light,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = if (key == "C" || key == "⌫") MonoColors.TextSecondary else MonoColors.PureWhite
-                            )
+                            if (key == "DEL") {
+                                TablerIcon(R.drawable.ic_tabler_backspace, tint = MonoColors.TextSecondary, size = 22.dp)
+                            } else {
+                                Text(
+                                    text = key,
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontWeight = FontWeight.Light,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = if (key == "C") MonoColors.TextSecondary else MonoColors.PureWhite
+                                )
+                            }
                         }
                     }
                 }
@@ -303,7 +349,8 @@ private fun TimerSetupContent(state: TimerState) {
 
         MinimalPillButton(
             text = "Start Timer",
-            onClick = { state.startFromInput() },
+            iconRes = R.drawable.ic_tabler_player_play,
+            onClick = { state.startFromInput(context) },
             primary = true,
             enabled = hasInput,
             modifier = Modifier
@@ -335,7 +382,8 @@ private fun TimeUnitDisplay(digits: String, unit: String, active: Boolean) {
 }
 
 @Composable
-private fun TimerRunningContent(state: TimerState) {
+private fun TimerRunningContent(state: TimerState, animateDigits: Boolean) {
+    val context = LocalContext.current
     val progress = if (state.totalDurationMs > 0L) {
         (state.remainingMs.toFloat() / state.totalDurationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -399,6 +447,7 @@ private fun TimerRunningContent(state: TimerState) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimatedDigitText(
                     text = TimeFormatters.formatTimerDisplay(state.remainingMs),
+                    animate = animateDigits,
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontSize = 52.sp,
                         fontWeight = FontWeight.Light,
@@ -409,15 +458,18 @@ private fun TimerRunningContent(state: TimerState) {
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 if (!state.isFinished) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(MonoColors.SurfaceElevated)
                             .border(1.dp, MonoColors.Hairline, CircleShape)
-                            .clickable { state.addOneMinute() }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .clickable { state.addOneMinute(context) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("+1m", style = MaterialTheme.typography.labelSmall, color = MonoColors.OffWhite)
+                        TablerIcon(R.drawable.ic_tabler_plus, tint = MonoColors.OffWhite, size = 13.dp)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("1m", style = MaterialTheme.typography.labelSmall, color = MonoColors.OffWhite)
                     }
                 } else {
                     Text("TIME'S UP", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
@@ -426,36 +478,28 @@ private fun TimerRunningContent(state: TimerState) {
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MinimalPillButton(text = "Cancel", onClick = { state.reset() }, primary = false, modifier = Modifier.weight(1f))
+            MinimalPillButton(
+                text = "Cancel",
+                iconRes = R.drawable.ic_tabler_x,
+                onClick = { state.reset(context) },
+                primary = false,
+                modifier = Modifier.weight(1f)
+            )
             MinimalPillButton(
                 text = when {
                     state.isFinished -> "Done"
                     state.isRunning -> "Pause"
                     else -> "Resume"
                 },
-                onClick = { state.togglePauseResume() },
+                iconRes = when {
+                    state.isFinished -> R.drawable.ic_tabler_check
+                    state.isRunning -> R.drawable.ic_tabler_player_pause
+                    else -> R.drawable.ic_tabler_player_play
+                },
+                onClick = { state.togglePauseResume(context) },
                 primary = true,
                 modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-private fun triggerTimerCompleteFeedback(context: Context) {
-    try {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        RingtoneManager.getRingtone(context, uri)?.play()
-    } catch (_: Exception) {
-    }
-    try {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
-        vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 260, 140, 260), -1))
-    } catch (_: Exception) {
     }
 }

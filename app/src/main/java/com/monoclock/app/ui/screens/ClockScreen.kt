@@ -53,12 +53,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.monoclock.app.R
+import com.monoclock.app.data.AppSettings
+import com.monoclock.app.data.ClockWeightOption
 import com.monoclock.app.data.WorldCityCatalog
-import com.monoclock.app.ui.components.AnalogDialGlyph
 import com.monoclock.app.ui.components.AnimatedDigitText
-import com.monoclock.app.ui.components.CloseGlyph
 import com.monoclock.app.ui.components.MinimalIconButton
-import com.monoclock.app.ui.components.PlusGlyph
+import com.monoclock.app.ui.components.TablerIcon
 import com.monoclock.app.ui.theme.InterFontFamily
 import com.monoclock.app.ui.theme.MonoColors
 import com.monoclock.app.util.TimeFormatters
@@ -75,10 +76,11 @@ import kotlin.math.sin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClockScreen(
-    is24Hour: Boolean,
+    settings: AppSettings,
+    hasMissingPermissions: Boolean,
     onToggle24Hour: () -> Unit,
-    isAnalog: Boolean,
     onToggleAnalog: () -> Unit,
+    onOpenSettings: () -> Unit,
     worldZones: List<String>,
     onAddWorldZone: (String) -> Unit,
     onRemoveWorldZone: (String) -> Unit
@@ -86,12 +88,10 @@ fun ClockScreen(
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showCitySheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isAnalog) {
-        if (isAnalog) {
+    LaunchedEffect(settings.isAnalog, settings.showSeconds) {
+        if (settings.isAnalog && settings.showSeconds) {
             while (true) {
-                withFrameNanos {
-                    nowMillis = System.currentTimeMillis()
-                }
+                withFrameNanos { nowMillis = System.currentTimeMillis() }
             }
         } else {
             while (true) {
@@ -106,8 +106,15 @@ fun ClockScreen(
         ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), localZone)
     }
 
-    val timePattern = if (is24Hour) "HH:mm" else "hh:mm"
-    val mainTime = remember(zonedNow.minute, zonedNow.hour, is24Hour) {
+    val heroWeight = when (settings.clockWeight) {
+        ClockWeightOption.LIGHT -> FontWeight.Light
+        ClockWeightOption.REGULAR -> FontWeight.Normal
+        ClockWeightOption.MEDIUM -> FontWeight.Medium
+        ClockWeightOption.SEMIBOLD -> FontWeight.SemiBold
+    }
+
+    val timePattern = if (settings.is24Hour) "HH:mm" else "hh:mm"
+    val mainTime = remember(zonedNow.minute, zonedNow.hour, settings.is24Hour) {
         zonedNow.format(DateTimeFormatter.ofPattern(timePattern, Locale.US))
     }
     val secondsText = remember(zonedNow.second) {
@@ -133,23 +140,19 @@ fun ClockScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "CLOCK",
-                style = MaterialTheme.typography.labelMedium,
-                color = MonoColors.TextSecondary
-            )
+            Text("CLOCK", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MonoColors.SurfaceElevated)
                         .border(1.dp, MonoColors.Hairline, CircleShape)
                         .clickable { onToggle24Hour() }
-                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .padding(horizontal = 13.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = if (is24Hour) "24H" else "12H",
+                        text = if (settings.is24Hour) "24H" else "12H",
                         style = MaterialTheme.typography.labelSmall,
                         color = MonoColors.PureWhite
                     )
@@ -157,10 +160,18 @@ fun ClockScreen(
 
                 MinimalIconButton(
                     onClick = onToggleAnalog,
-                    filled = isAnalog,
+                    filled = settings.isAnalog,
                     size = 36.dp
                 ) { tint ->
-                    AnalogDialGlyph(color = tint)
+                    TablerIcon(R.drawable.ic_tabler_clock_hour_4, tint = tint, size = 18.dp)
+                }
+
+                MinimalIconButton(
+                    onClick = onOpenSettings,
+                    size = 36.dp,
+                    showBadgeDot = hasMissingPermissions
+                ) { tint ->
+                    TablerIcon(R.drawable.ic_tabler_settings, tint = tint, size = 18.dp)
                 }
             }
         }
@@ -168,11 +179,11 @@ fun ClockScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(268.dp),
+                .height(266.dp),
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
-                targetState = isAnalog,
+                targetState = settings.isAnalog,
                 transitionSpec = {
                     (fadeIn(tween(260)) + scaleIn(
                         initialScale = 0.94f,
@@ -186,14 +197,18 @@ fun ClockScreen(
                         MinimalAnalogClock(
                             zonedNow = zonedNow,
                             millisOfSecond = (nowMillis % 1000L).toInt(),
-                            modifier = Modifier.size(214.dp)
+                            showSeconds = settings.showSeconds,
+                            modifier = Modifier.size(210.dp)
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "$dateText  ·  $mainTime:$secondsText",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MonoColors.TextSecondary
-                        )
+                        if (settings.showDateAndZone) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            val readout = if (settings.showSeconds) "$mainTime:$secondsText" else mainTime
+                            Text(
+                                text = "$dateText  ·  $readout",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MonoColors.TextSecondary
+                            )
+                        }
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -203,51 +218,59 @@ fun ClockScreen(
                         ) {
                             AnimatedDigitText(
                                 text = mainTime,
+                                animate = settings.animateDigits,
                                 style = MaterialTheme.typography.displayLarge.copy(
                                     fontSize = 78.sp,
                                     lineHeight = 82.sp,
                                     letterSpacing = (-3.2).sp,
-                                    fontWeight = FontWeight.Light,
+                                    fontWeight = heroWeight,
                                     fontFamily = InterFontFamily,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = MonoColors.PureWhite
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column(
-                                modifier = Modifier.padding(bottom = 12.dp),
-                                horizontalAlignment = Alignment.Start
-                            ) {
-                                if (!is24Hour) {
-                                    Text(
-                                        text = amPmText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MonoColors.TextSecondary
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
+                            if (settings.showSeconds || !settings.is24Hour) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column(
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    if (!settings.is24Hour) {
+                                        Text(
+                                            text = amPmText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MonoColors.TextSecondary
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
+                                    if (settings.showSeconds) {
+                                        AnimatedDigitText(
+                                            text = secondsText,
+                                            animate = settings.animateDigits,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Light,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = MonoColors.TextSecondary
+                                        )
+                                    }
                                 }
-                                AnimatedDigitText(
-                                    text = secondsText,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Light,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = MonoColors.TextSecondary
-                                )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MonoColors.TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = localZone.id.substringAfter('/').replace('_', ' '),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MonoColors.TextMuted
-                        )
+                        if (settings.showDateAndZone) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = dateText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MonoColors.TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = localZone.id.substringAfter('/').replace('_', ' '),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MonoColors.TextMuted
+                            )
+                        }
                     }
                 }
             }
@@ -260,16 +283,13 @@ fun ClockScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "WORLD CLOCK",
-                style = MaterialTheme.typography.labelMedium,
-                color = MonoColors.TextSecondary
-            )
-            MinimalIconButton(
-                onClick = { showCitySheet = true },
-                size = 34.dp
-            ) { tint ->
-                PlusGlyph(color = tint, modifier = Modifier.size(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TablerIcon(R.drawable.ic_tabler_world, tint = MonoColors.TextSecondary, size = 15.dp)
+                Spacer(modifier = Modifier.width(7.dp))
+                Text("WORLD CLOCK", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
+            }
+            MinimalIconButton(onClick = { showCitySheet = true }, size = 34.dp) { tint ->
+                TablerIcon(R.drawable.ic_tabler_plus, tint = tint, size = 16.dp)
             }
         }
 
@@ -290,7 +310,7 @@ fun ClockScreen(
                 }
                 val cityNow = zonedNow.withZoneSameInstant(zoneId)
                 val formatted = cityNow.format(
-                    DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.US)
+                    DateTimeFormatter.ofPattern(if (settings.is24Hour) "HH:mm" else "h:mm a", Locale.US)
                 )
                 val offsetText = remember(zoneStr, zonedNow.hour) {
                     "${TimeFormatters.formatDayDiff(zoneId, localZone)} · ${TimeFormatters.formatZoneOffsetDiff(zoneId, localZone)}"
@@ -308,17 +328,9 @@ fun ClockScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = cityTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MonoColors.PureWhite
-                        )
+                        Text(cityTitle, style = MaterialTheme.typography.titleMedium, color = MonoColors.PureWhite)
                         Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = offsetText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MonoColors.TextSecondary
-                        )
+                        Text(offsetText, style = MaterialTheme.typography.bodyMedium, color = MonoColors.TextSecondary)
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,7 +350,7 @@ fun ClockScreen(
                                 .clickable { onRemoveWorldZone(zoneStr) },
                             contentAlignment = Alignment.Center
                         ) {
-                            CloseGlyph(color = MonoColors.TextMuted, modifier = Modifier.size(12.dp))
+                            TablerIcon(R.drawable.ic_tabler_x, tint = MonoColors.TextMuted, size = 15.dp)
                         }
                     }
                 }
@@ -377,6 +389,9 @@ fun ClockScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text("Search city or country", color = MonoColors.TextMuted) },
+                    leadingIcon = {
+                        TablerIcon(R.drawable.ic_tabler_search, tint = MonoColors.TextSecondary, size = 18.dp)
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -395,7 +410,7 @@ fun ClockScreen(
                 ) {
                     items(available, key = { it.zoneId }) { item ->
                         val cityTime = ZonedDateTime.now(ZoneId.of(item.zoneId))
-                            .format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.US))
+                            .format(DateTimeFormatter.ofPattern(if (settings.is24Hour) "HH:mm" else "h:mm a", Locale.US))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -430,6 +445,7 @@ fun ClockScreen(
 private fun MinimalAnalogClock(
     zonedNow: ZonedDateTime,
     millisOfSecond: Int,
+    showSeconds: Boolean,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -489,14 +505,16 @@ private fun MinimalAnalogClock(
             cap = StrokeCap.Round
         )
 
-        val secondAngle = (smoothSeconds * 6.0 - 90.0) * PI / 180.0
-        drawLine(
-            color = MonoColors.OffWhite.copy(alpha = 0.85f),
-            start = Offset(cx - (radius * 0.16f * cos(secondAngle)).toFloat(), cy - (radius * 0.16f * sin(secondAngle)).toFloat()),
-            end = Offset(cx + (radius * 0.80f * cos(secondAngle)).toFloat(), cy + (radius * 0.80f * sin(secondAngle)).toFloat()),
-            strokeWidth = 1.1.dp.toPx(),
-            cap = StrokeCap.Round
-        )
+        if (showSeconds) {
+            val secondAngle = (smoothSeconds * 6.0 - 90.0) * PI / 180.0
+            drawLine(
+                color = MonoColors.OffWhite.copy(alpha = 0.85f),
+                start = Offset(cx - (radius * 0.16f * cos(secondAngle)).toFloat(), cy - (radius * 0.16f * sin(secondAngle)).toFloat()),
+                end = Offset(cx + (radius * 0.80f * cos(secondAngle)).toFloat(), cy + (radius * 0.80f * sin(secondAngle)).toFloat()),
+                strokeWidth = 1.1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
 
         drawCircle(color = MonoColors.PureWhite, radius = 4.dp.toPx(), center = Offset(cx, cy))
         drawCircle(color = MonoColors.PureBlack, radius = 1.6.dp.toPx(), center = Offset(cx, cy))

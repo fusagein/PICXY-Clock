@@ -40,7 +40,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.monoclock.app.R
+import com.monoclock.app.ui.components.MinimalIconButton
 import com.monoclock.app.ui.components.MinimalPillButton
+import com.monoclock.app.ui.components.TablerIcon
 import com.monoclock.app.ui.theme.MonoColors
 import com.monoclock.app.util.TimeFormatters
 import java.util.Locale
@@ -105,12 +108,14 @@ class StopwatchState {
 }
 
 @Composable
-fun StopwatchScreen(state: StopwatchState) {
+fun StopwatchScreen(
+    state: StopwatchState,
+    hasMissingPermissions: Boolean,
+    onOpenSettings: () -> Unit
+) {
     LaunchedEffect(state.isRunning) {
         while (state.isRunning) {
-            withFrameNanos {
-                state.syncFrame()
-            }
+            withFrameNanos { state.syncFrame() }
         }
     }
 
@@ -136,13 +141,24 @@ fun StopwatchScreen(state: StopwatchState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("STOPWATCH", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
-            if (state.laps.isNotEmpty()) {
-                Text("${state.laps.size} LAPS", style = MaterialTheme.typography.labelSmall, color = MonoColors.TextMuted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("STOPWATCH", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
+                if (state.laps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("${state.laps.size} LAPS", style = MaterialTheme.typography.labelSmall, color = MonoColors.TextMuted)
+                }
+            }
+
+            MinimalIconButton(
+                onClick = onOpenSettings,
+                size = 36.dp,
+                showBadgeDot = hasMissingPermissions
+            ) { tint ->
+                TablerIcon(R.drawable.ic_tabler_settings, tint = tint, size = 18.dp)
             }
         }
 
-        Box(modifier = Modifier.size(258.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(256.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val strokeW = 2.2.dp.toPx()
                 val pad = 10.dp.toPx()
@@ -220,13 +236,43 @@ fun StopwatchScreen(state: StopwatchState) {
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.isRunning) {
-                MinimalPillButton(text = "Lap", onClick = { state.recordLap() }, primary = false, modifier = Modifier.weight(1f))
-                MinimalPillButton(text = "Pause", onClick = { state.toggleStartPause() }, primary = true, modifier = Modifier.weight(1f))
+                MinimalPillButton(
+                    text = "Lap",
+                    iconRes = R.drawable.ic_tabler_flag,
+                    onClick = { state.recordLap() },
+                    primary = false,
+                    modifier = Modifier.weight(1f)
+                )
+                MinimalPillButton(
+                    text = "Pause",
+                    iconRes = R.drawable.ic_tabler_player_pause,
+                    onClick = { state.toggleStartPause() },
+                    primary = true,
+                    modifier = Modifier.weight(1f)
+                )
             } else if (elapsed > 0L) {
-                MinimalPillButton(text = "Reset", onClick = { state.reset() }, primary = false, modifier = Modifier.weight(1f))
-                MinimalPillButton(text = "Resume", onClick = { state.toggleStartPause() }, primary = true, modifier = Modifier.weight(1f))
+                MinimalPillButton(
+                    text = "Reset",
+                    iconRes = R.drawable.ic_tabler_rotate_clockwise,
+                    onClick = { state.reset() },
+                    primary = false,
+                    modifier = Modifier.weight(1f)
+                )
+                MinimalPillButton(
+                    text = "Resume",
+                    iconRes = R.drawable.ic_tabler_player_play,
+                    onClick = { state.toggleStartPause() },
+                    primary = true,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
-                MinimalPillButton(text = "Start", onClick = { state.toggleStartPause() }, primary = true, modifier = Modifier.fillMaxWidth())
+                MinimalPillButton(
+                    text = "Start",
+                    iconRes = R.drawable.ic_tabler_player_play,
+                    onClick = { state.toggleStartPause() },
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 

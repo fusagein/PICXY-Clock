@@ -27,13 +27,17 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
+      - name: Download & Convert Official Tabler Icons (v3.19.0) on Runner
+        run: |
+          python3 .github/scripts/fetch_tabler_icons.py
+          ls -lh app/src/main/res/drawable/ic_tabler_*.xml | head -n 45
+
       - name: Download & Bundle Inter Font Family on Runner
         run: |
           set -e
           mkdir -p app/src/main/res/font /tmp/inter-font
           curl -fsSL -o /tmp/inter-font/Inter-4.0.zip https://github.com/rsms/inter/releases/download/v4.0/Inter-4.0.zip
           unzip -q /tmp/inter-font/Inter-4.0.zip -d /tmp/inter-font/extracted
-          find /tmp/inter-font/extracted -name '*.ttf' | head -n 40
           pick_font() {
             local weight="$1"
             local out="$2"
@@ -86,32 +90,31 @@ jobs:
       - name: Prepare Release Artifacts
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/release/app-release.apk release-apks/MonoClock-v1.0.0-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk release-apks/MonoClock-v1.0.0-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk release-apks/MonoClock-v1.1.0-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-apks/MonoClock-v1.1.0-debug.apk
           ls -lh release-apks/
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MonoClock-APKs
+          name: MonoClock-v1.1.0-APKs
           path: release-apks/*.apk
 
-      - name: Publish GitHub Release v1.0.0
+      - name: Publish GitHub Release v1.1.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "MonoClock v1.0.0 — Minimalist Native Android Clock"
+          tag_name: v1.1.0
+          name: "MonoClock v1.1.0 — Full Settings, Custom Alert Backgrounds, Tabler Icons & Lock-Screen Permissions"
           body: |
-            ## MonoClock v1.0.0
-            - 100% Native Android (Kotlin + Jetpack Compose)
-            - Pure Deep Black & White OLED Minimalist UI
-            - Bundled Inter Typography (Tabular Figures)
-            - Lightweight 60fps Animations (Rolling Digits, Sweeping Analog Hand, Progress Rings)
-            - Clock + World Clock, Native Alarms, Stopwatch, and Timer
+            ## What's New in MonoClock v1.1.0
+            - **Complete Settings Control Center**: Customize time format, analog/digital default, seconds, date/timezone, Inter clock weight, keep screen on, animation speed, haptics, snooze, auto-silence, volume, gradual fade-in, and system ringtones.
+            - **Custom Alert Backgrounds (Alarm & Timer)**: Choose from 5 monochrome minimalist animated backgrounds (`Pure Black`, `Pulse Rings`, `Dot Matrix`, `Radial Glow`, `Orbital`) or pick any **Custom Gallery Photo** with adjustable darkness overlay and **Live Preview** — separately for Alarms and Timers!
+            - **100% Official Tabler Icons (`v3.19.0`)**: Every icon across the entire app is sourced from Tabler Icons outline vectors.
+            - **Full Native Clock & Lock-Screen Permissions Hub**: Guided 1-tap permissions for Notifications, Exact Alarms, Full-Screen Lock-Screen Alerts (`USE_FULL_SCREEN_INTENT`), Display Over Other Apps (`SYSTEM_ALERT_WINDOW`), Battery Optimization Exemption, DND Bypass, plus `WakeLock` wake-up for both Alarms and Timers.
 
-            **Install:** Download `MonoClock-v1.0.0-release.apk` (signed & minified).
+            **Install:** Download `MonoClock-v1.1.0-release.apk` (signed & R8 minified).
           files: |
-            release-apks/MonoClock-v1.0.0-release.apk
-            release-apks/MonoClock-v1.0.0-debug.apk
+            release-apks/MonoClock-v1.1.0-release.apk
+            release-apks/MonoClock-v1.1.0-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

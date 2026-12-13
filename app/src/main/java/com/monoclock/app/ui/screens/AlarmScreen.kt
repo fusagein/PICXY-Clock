@@ -40,12 +40,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.monoclock.app.R
 import com.monoclock.app.data.AlarmItem
-import com.monoclock.app.ui.components.CloseGlyph
 import com.monoclock.app.ui.components.MinimalIconButton
 import com.monoclock.app.ui.components.MinimalPillButton
 import com.monoclock.app.ui.components.MinimalToggle
-import com.monoclock.app.ui.components.PlusGlyph
+import com.monoclock.app.ui.components.TablerIcon
 import com.monoclock.app.ui.theme.MonoColors
 import com.monoclock.app.util.TimeFormatters
 import java.util.Locale
@@ -55,6 +55,8 @@ import java.util.Locale
 fun AlarmScreen(
     alarms: List<AlarmItem>,
     is24Hour: Boolean,
+    hasMissingPermissions: Boolean,
+    onOpenSettings: () -> Unit,
     onToggleAlarm: (AlarmItem, Boolean) -> Unit,
     onSaveAlarm: (AlarmItem) -> Unit,
     onDeleteAlarm: (Int) -> Unit
@@ -85,21 +87,31 @@ fun AlarmScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("ALARM", style = MaterialTheme.typography.labelMedium, color = MonoColors.TextSecondary)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(nextTriggerText, style = MaterialTheme.typography.headlineMedium, color = MonoColors.PureWhite)
             }
 
-            MinimalIconButton(
-                onClick = {
-                    editingAlarm = null
-                    showEditor = true
-                },
-                filled = true,
-                size = 44.dp
-            ) { tint ->
-                PlusGlyph(color = tint, modifier = Modifier.size(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                MinimalIconButton(
+                    onClick = onOpenSettings,
+                    size = 40.dp,
+                    showBadgeDot = hasMissingPermissions
+                ) { tint ->
+                    TablerIcon(R.drawable.ic_tabler_settings, tint = tint, size = 18.dp)
+                }
+
+                MinimalIconButton(
+                    onClick = {
+                        editingAlarm = null
+                        showEditor = true
+                    },
+                    filled = true,
+                    size = 40.dp
+                ) { tint ->
+                    TablerIcon(R.drawable.ic_tabler_plus, tint = tint, size = 19.dp)
+                }
             }
         }
 
@@ -113,8 +125,10 @@ fun AlarmScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TablerIcon(R.drawable.ic_tabler_alarm, tint = MonoColors.TextMuted, size = 34.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text("Silence", style = MaterialTheme.typography.titleLarge, color = MonoColors.TextSecondary)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text("Tap + to schedule a minimalist alarm", style = MaterialTheme.typography.bodyMedium, color = MonoColors.TextMuted)
                 }
             }
@@ -252,7 +266,7 @@ private fun AlarmCard(
                     .clickable { onDelete() },
                 contentAlignment = Alignment.Center
             ) {
-                CloseGlyph(color = MonoColors.TextMuted, modifier = Modifier.size(12.dp))
+                TablerIcon(R.drawable.ic_tabler_trash, tint = MonoColors.TextMuted, size = 16.dp)
             }
         }
     }
@@ -360,13 +374,17 @@ private fun AlarmEditorSheet(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MinimalPillButton(text = "Cancel", onClick = onDismiss, primary = false, modifier = Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MinimalPillButton(
+                text = "Cancel",
+                iconRes = R.drawable.ic_tabler_x,
+                onClick = onDismiss,
+                primary = false,
+                modifier = Modifier.weight(1f)
+            )
             MinimalPillButton(
                 text = "Save",
+                iconRes = R.drawable.ic_tabler_check,
                 onClick = {
                     onSave(
                         AlarmItem(
@@ -403,7 +421,7 @@ private fun TimeStepperColumn(
                 .clickable { onIncrement() },
             contentAlignment = Alignment.Center
         ) {
-            Text("+", style = MaterialTheme.typography.titleLarge, color = MonoColors.PureWhite)
+            TablerIcon(R.drawable.ic_tabler_plus, tint = MonoColors.PureWhite, size = 18.dp)
         }
         Spacer(modifier = Modifier.height(10.dp))
         Text(value, style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), color = MonoColors.PureWhite)
@@ -418,7 +436,7 @@ private fun TimeStepperColumn(
                 .clickable { onDecrement() },
             contentAlignment = Alignment.Center
         ) {
-            Text("−", style = MaterialTheme.typography.titleLarge, color = MonoColors.PureWhite)
+            TablerIcon(R.drawable.ic_tabler_minus, tint = MonoColors.PureWhite, size = 18.dp)
         }
     }
 }
