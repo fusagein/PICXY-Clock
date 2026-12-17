@@ -21,3 +21,24 @@ Part of the **PICXY Suite** (`Utilities`) — a 100% native Android clock app cr
 | Primary White | `#F4F4F0` |
 | Secondary White | `#EDEDE8` |
 | Soft White | `#E3E3DC` |
+
+## 🏗 Architecture
+Compose clock/alarm UI over AlarmManager; pure time/parse logic in `ClockLogic` (unit-tested).
+
+## 🔐 Permissions
+- `android.permission.POST_NOTIFICATIONS`
+- `android.permission.VIBRATE`
+- `android.permission.WAKE_LOCK`
+- `android.permission.DISABLE_KEYGUARD`
+- `android.permission.USE_FULL_SCREEN_INTENT`
+- `android.permission.SYSTEM_ALERT_WINDOW`
+- `android.permission.RECEIVE_BOOT_COMPLETED`
+- `android.permission.SCHEDULE_EXACT_ALARM`
+- `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
+- `android.permission.ACCESS_NOTIFICATION_POLICY`
+
+All permissions are requested at runtime with an explanation; nothing is uploaded — every operation is local to the device.
+
+## ✅ Testing
+- `./gradlew testDebugUnitTest` — time parsing and alarm math — pure JVM, no device needed.
+- CI on every push: debug + release assemble, `bundleRelease`, non-blocking osv-scanner dependency report, and SHA-256 checksums published with the GitHub release.
