@@ -52,6 +52,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.monoclock.app.R
 import com.monoclock.app.ui.theme.MonoColors
 
@@ -304,21 +309,26 @@ fun MinimalIconButton(
 @Composable
 fun MinimalBottomBar(
     selectedTab: NavTab,
-    onSelect: (NavTab) -> Unit
+    onSelect: (NavTab) -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val hapticsOn = LocalHapticsEnabled.current
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .background(MonoColors.PureBlack)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) },
+                effects = {
+                    vibrancy()
+                    blur(6f.dp.toPx())
+                    lens(14f.dp.toPx(), 28f.dp.toPx())
+                },
+                onDrawSurface = { drawRect(MonoColors.PureBlack.copy(alpha = 0.55f)) }
+            )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(MonoColors.Hairline)
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

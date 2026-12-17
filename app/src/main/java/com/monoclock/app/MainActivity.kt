@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,10 +38,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.monoclock.app.alarm.AlarmScheduler
 import com.monoclock.app.data.AlertBackgroundPreset
 import com.monoclock.app.data.ClockStorage
@@ -270,21 +274,19 @@ private fun MonoClockApp(activity: ComponentActivity) {
                     )
                 }
             } else {
-                Scaffold(
-                    containerColor = MonoColors.PureBlack,
-                    bottomBar = {
-                        MinimalBottomBar(
-                            selectedTab = selectedTab,
-                            onSelect = { selectedTab = it }
-                        )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val glassBackdrop = rememberLayerBackdrop {
+                        drawRect(MonoColors.PureBlack)
+                        drawContent()
                     }
-                ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .layerBackdrop(glassBackdrop)
                             .background(MonoColors.PureBlack)
                             .statusBarsPadding()
-                            .padding(bottom = innerPadding.calculateBottomPadding())
+                            .navigationBarsPadding()
+                            .padding(bottom = 64.dp)
                     ) {
                         val dur = (220 * settings.animationSpeed.durationScale).toInt().coerceIn(100, 360)
                         val missingPerms = !permStatus.allCriticalGranted
@@ -359,6 +361,12 @@ private fun MonoClockApp(activity: ComponentActivity) {
                             }
                         }
                     }
+                    MinimalBottomBar(
+                        selectedTab = selectedTab,
+                        onSelect = { selectedTab = it },
+                        backdrop = glassBackdrop,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
             }
         }
