@@ -90,31 +90,32 @@ jobs:
       - name: Prepare Release Artifacts
         run: |
           mkdir -p release-apks
-          cp app/build/outputs/apk/release/app-release.apk release-apks/PICXY-Clock-v1.2.0-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk release-apks/PICXY-Clock-v1.2.0-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk release-apks/PICXY-Clock-v1.3.0-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-apks/PICXY-Clock-v1.3.0-debug.apk
           ls -lh release-apks/
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PICXY-Clock-v1.2.0-APKs
+          name: PICXY-Clock-v1.3.0-APKs
           path: release-apks/*.apk
 
-      - name: Publish GitHub Release v1.1.0
+      - name: Publish GitHub Release v1.3.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: "PICXY Clock v1.2.0 — Rebranded for PICXY Suite"
+          tag_name: v1.3.0
+          name: "PICXY Clock v1.3.0 — Rebranded for PICXY Suite"
           body: |
-            ## PICXY Clock v1.2.0 (PICXY Suite · Utilities)
+            ## PICXY Clock v1.3.0 (PICXY Suite · Utilities)
+            - **Liquid Glass Retheme (PICXY Suite)**: New Liquid Glass design language ([Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)) + new PICXY color palette (`#080808` → `#F4F4F0`).
             - **Complete Settings Control Center**: Customize time format, analog/digital default, seconds, date/timezone, Inter clock weight, keep screen on, animation speed, haptics, snooze, auto-silence, volume, gradual fade-in, and system ringtones.
             - **Custom Alert Backgrounds (Alarm & Timer)**: Choose from 5 monochrome minimalist animated backgrounds (`Pure Black`, `Pulse Rings`, `Dot Matrix`, `Radial Glow`, `Orbital`) or pick any **Custom Gallery Photo** with adjustable darkness overlay and **Live Preview** — separately for Alarms and Timers!
             - **100% Official Tabler Icons (`v3.19.0`)**: Every icon across the entire app is sourced from Tabler Icons outline vectors.
             - **Full Native Clock & Lock-Screen Permissions Hub**: Guided 1-tap permissions for Notifications, Exact Alarms, Full-Screen Lock-Screen Alerts (`USE_FULL_SCREEN_INTENT`), Display Over Other Apps (`SYSTEM_ALERT_WINDOW`), Battery Optimization Exemption, DND Bypass, plus `WakeLock` wake-up for both Alarms and Timers.
 
-            **Install:** Download `PICXY-Clock-v1.2.0-release.apk` (signed & R8 minified).
+            **Install:** Download `PICXY-Clock-v1.3.0-release.apk` (signed & R8 minified).
           files: |
-            release-apks/PICXY-Clock-v1.2.0-release.apk
-            release-apks/PICXY-Clock-v1.2.0-debug.apk
+            release-apks/PICXY-Clock-v1.3.0-release.apk
+            release-apks/PICXY-Clock-v1.3.0-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
