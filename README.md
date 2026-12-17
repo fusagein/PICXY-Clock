@@ -10,6 +10,11 @@ Part of the **PICXY Suite** (`Utilities`) — a 100% native Android clock app cr
 
 ---
 
+## Features
+- **Liquid Glass UI** powered by [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) + new PICXY color palette (`#080808` → `#F4F4F0`)
+- **Clock, alarm, stopwatch & hourglass** modes with monochrome Tabler icons
+- **OLED-friendly themes** including true-black minimalism
+
 ## 🎨 Color Palette
 
 | Role | Hex |
