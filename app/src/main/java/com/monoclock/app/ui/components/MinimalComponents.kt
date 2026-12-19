@@ -57,6 +57,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.monoclock.app.ui.glass.GlassToggle
 import com.monoclock.app.R
 import com.monoclock.app.ui.theme.MonoColors
 
@@ -134,54 +135,7 @@ fun MinimalToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
-    val hapticsOn = LocalHapticsEnabled.current
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) MonoColors.PureWhite else MonoColors.SurfaceElevated,
-        animationSpec = tween(200),
-        label = "toggle_track"
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) MonoColors.PureBlack else MonoColors.TextSecondary,
-        animationSpec = tween(200),
-        label = "toggle_thumb"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 3.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "toggle_offset"
-    )
-
-    Box(
-        modifier = modifier
-            .size(width = 48.dp, height = 28.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .border(
-                width = 1.dp,
-                color = if (checked) MonoColors.PureWhite else MonoColors.SubtleBorder,
-                shape = CircleShape
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(!checked)
-            },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(thumbColor)
-        )
-    }
+    GlassToggle(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier)
 }
 
 @Composable
