@@ -48,7 +48,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
-import com.monoclock.app.ui.theme.PicxyColors
+import com.monoclock.app.ui.theme.MonoColors
 import com.monoclock.app.ui.theme.PicxyDimensions
 import com.monoclock.app.ui.theme.PicxyMotion
 import com.monoclock.app.ui.theme.PicxyShapes
@@ -77,7 +77,7 @@ fun ProvideGlassBackdrop(backdrop: Backdrop?, content: @Composable () -> Unit) {
 /**
  * Elevated translucent glass control surface (hierarchy level 2/3).
  * With a backdrop: real refraction (vibrancy + blur + lens) and soft edge
- * highlight. Without: solid [PicxyColors.SurfaceElevated] + hairline border.
+ * highlight. Without: solid [MonoColors.SurfaceElevated] + hairline border.
  */
 @Composable
 fun GlassSurface(
@@ -85,7 +85,7 @@ fun GlassSurface(
     shape: androidx.compose.ui.graphics.Shape = PicxyShapes.md,
     backdrop: Backdrop? = LocalPicxyBackdrop.current,
     alpha: Float = 0.58f,
-    tint: Color = PicxyColors.SurfaceElevated,
+    tint: Color = MonoColors.SurfaceElevated,
     bordered: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -107,7 +107,7 @@ fun GlassSurface(
         base.background(tint)
     }
     val withBorder = if (bordered) {
-        container.border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, shape)
+        container.border(PicxyDimensions.hairline, MonoColors.SubtleBorder, shape)
     } else container
     Box(modifier = withBorder) { content() }
 }
@@ -117,7 +117,7 @@ fun GlassSurface(
 fun SolidSurface(
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = PicxyShapes.md,
-    color: Color = PicxyColors.SurfaceDark,
+    color: Color = MonoColors.SurfaceDark,
     content: @Composable () -> Unit
 ) {
     Box(modifier = modifier.clip(shape).background(color)) { content() }
@@ -154,14 +154,14 @@ fun GlassButton(
     )
     val shape = PicxyShapes.pill
     val fill: Color = when (variant) {
-        GlassButtonVariant.Primary -> PicxyColors.PureWhite
+        GlassButtonVariant.Primary -> MonoColors.PureWhite
         GlassButtonVariant.Secondary -> Color.Transparent
-        GlassButtonVariant.Destructive -> PicxyColors.SurfacePressed
+        GlassButtonVariant.Destructive -> MonoColors.SurfacePressed
     }
     val fg: Color = when (variant) {
-        GlassButtonVariant.Primary -> PicxyColors.PureBlack
-        GlassButtonVariant.Secondary -> PicxyColors.PureWhite
-        GlassButtonVariant.Destructive -> PicxyColors.PureWhite
+        GlassButtonVariant.Primary -> MonoColors.PureBlack
+        GlassButtonVariant.Secondary -> MonoColors.PureWhite
+        GlassButtonVariant.Destructive -> MonoColors.PureWhite
     }
     val container = Modifier
         .scale(scale)
@@ -173,7 +173,7 @@ fun GlassButton(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = { vibrancy(); blur(6f.dp.toPx()); lens(13f.dp.toPx(), 24f.dp.toPx()) },
-                    onDrawSurface = { drawRect(PicxyColors.SurfaceElevated.copy(alpha = 0.55f)) }
+                    onDrawSurface = { drawRect(MonoColors.SurfaceElevated.copy(alpha = 0.55f)) }
                 ).clip(shape)
             } else m.background(fill)
         }
@@ -181,7 +181,7 @@ fun GlassButton(
             if (variant != GlassButtonVariant.Primary) {
                 m.border(
                     PicxyDimensions.hairline,
-                    if (variant == GlassButtonVariant.Destructive) PicxyColors.Hairline else PicxyColors.SubtleBorder,
+                    if (variant == GlassButtonVariant.Destructive) MonoColors.Hairline else MonoColors.SubtleBorder,
                     shape
                 )
             } else m
@@ -223,7 +223,7 @@ fun GlassIconButton(
         if (pressed) 0.92f else 1f, PicxyMotion.pressSpring, label = "iconPress"
     )
     val shape = CircleShape
-    val tint = if (selected) PicxyColors.PureBlack else PicxyColors.PureWhite
+    val tint = if (selected) MonoColors.PureBlack else MonoColors.PureWhite
     val container = Modifier
         .scale(scale)
         .size(size)
@@ -234,11 +234,11 @@ fun GlassIconButton(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = { vibrancy(); blur(6f.dp.toPx()); lens(13f.dp.toPx(), 24f.dp.toPx()) },
-                    onDrawSurface = { drawRect(PicxyColors.SurfaceElevated.copy(alpha = 0.55f)) }
+                    onDrawSurface = { drawRect(MonoColors.SurfaceElevated.copy(alpha = 0.55f)) }
                 ).clip(shape)
-            } else m.background(if (selected) PicxyColors.PureWhite else PicxyColors.SurfaceElevated)
+            } else m.background(if (selected) MonoColors.PureWhite else MonoColors.SurfaceElevated)
         }
-        .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, shape)
+        .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, shape)
         .clickable(
             interactionSource = interaction,
             indication = null,
@@ -271,7 +271,7 @@ fun GlassToggle(
 ) {
     val thumb by animateDpAsState(
         targetValue = if (checked) 22.dp else 4.dp,
-        animationSpec = PicxyMotion.toggleSpring,
+        animationSpec = PicxyMotion.toggleThumbSpring,
         label = "toggleThumb"
     )
     val interaction = remember { MutableInteractionSource() }
@@ -285,8 +285,8 @@ fun GlassToggle(
             .width(50.dp)
             .height(30.dp)
             .clip(PicxyShapes.pill)
-            .background(if (checked) PicxyColors.PureWhite else PicxyColors.SurfacePressed)
-            .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, PicxyShapes.pill)
+            .background(if (checked) MonoColors.PureWhite else MonoColors.SurfacePressed)
+            .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, PicxyShapes.pill)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -308,7 +308,7 @@ fun GlassToggle(
                 .padding(start = thumb)
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(if (checked) PicxyColors.PureBlack else PicxyColors.TextSecondary)
+                .background(if (checked) MonoColors.PureBlack else MonoColors.TextSecondary)
         )
     }
 }
@@ -342,11 +342,11 @@ fun GlassChip(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = { vibrancy(); blur(5f.dp.toPx()); lens(11f.dp.toPx(), 20f.dp.toPx()) },
-                    onDrawSurface = { drawRect(PicxyColors.SurfaceElevated.copy(alpha = 0.5f)) }
+                    onDrawSurface = { drawRect(MonoColors.SurfaceElevated.copy(alpha = 0.5f)) }
                 ).clip(shape)
-            } else m.background(if (selected) PicxyColors.PureWhite else PicxyColors.SurfaceElevated)
+            } else m.background(if (selected) MonoColors.PureWhite else MonoColors.SurfaceElevated)
         }
-        .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, shape)
+        .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, shape)
         .clickable(
             interactionSource = interaction,
             indication = null,
@@ -360,7 +360,7 @@ fun GlassChip(
         Text(
             label,
             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-            color = if (selected) PicxyColors.PureBlack else PicxyColors.TextSecondary
+            color = if (selected) MonoColors.PureBlack else MonoColors.TextSecondary
         )
     }
 }
@@ -376,8 +376,8 @@ fun GlassProgress(
     modifier: Modifier = Modifier,
     height: Dp = 4.dp
 ) {
-    val color = PicxyColors.PureWhite
-    val track = PicxyColors.SurfacePressed
+    val color = MonoColors.PureWhite
+    val track = MonoColors.SurfacePressed
     if (progress == null) {
         LinearProgressIndicator(
             modifier = modifier.fillMaxWidth().height(height).clip(PicxyShapes.pill),
@@ -418,11 +418,11 @@ fun GlassToolbar(
                         backdrop = backdrop,
                         shape = { PicxyShapes.xl },
                         effects = { vibrancy(); blur(7f.dp.toPx()); lens(15f.dp.toPx(), 28f.dp.toPx()) },
-                        onDrawSurface = { drawRect(PicxyColors.SurfaceDark.copy(alpha = 0.55f)) }
+                        onDrawSurface = { drawRect(MonoColors.SurfaceDark.copy(alpha = 0.55f)) }
                     ).clip(PicxyShapes.xl)
-                } else m.background(PicxyColors.SurfaceDark.copy(alpha = 0.92f))
+                } else m.background(MonoColors.SurfaceDark.copy(alpha = 0.92f))
             }
-            .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, PicxyShapes.xl)
+            .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, PicxyShapes.xl)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -466,11 +466,11 @@ fun GlassTabBar(
                         backdrop = backdrop,
                         shape = { PicxyShapes.xl },
                         effects = { vibrancy(); blur(8f.dp.toPx()); lens(16f.dp.toPx(), 30f.dp.toPx()) },
-                        onDrawSurface = { drawRect(PicxyColors.SurfaceElevated.copy(alpha = 0.6f)) }
+                        onDrawSurface = { drawRect(MonoColors.SurfaceElevated.copy(alpha = 0.6f)) }
                     ).clip(PicxyShapes.xl)
-                } else m.background(PicxyColors.SurfaceElevated.copy(alpha = 0.96f))
+                } else m.background(MonoColors.SurfaceElevated.copy(alpha = 0.96f))
             }
-            .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, PicxyShapes.xl)
+            .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, PicxyShapes.xl)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
@@ -483,7 +483,7 @@ fun GlassTabBar(
                 modifier = Modifier
                     .weight(1f)
                     .clip(PicxyShapes.md)
-                    .background(PicxyColors.PureWhite.copy(alpha = 0.12f * pillAlpha))
+                    .background(MonoColors.PureWhite.copy(alpha = 0.12f * pillAlpha))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -498,7 +498,7 @@ fun GlassTabBar(
                 Text(
                     tab.label,
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = if (selected) PicxyColors.PureWhite else PicxyColors.TextMuted
+                    color = if (selected) MonoColors.PureWhite else MonoColors.TextMuted
                 )
             }
         }
@@ -536,18 +536,18 @@ fun GlassDialog(
                         backdrop = backdrop,
                         shape = { shape },
                         effects = { vibrancy(); blur(8f.dp.toPx()); lens(16f.dp.toPx(), 30f.dp.toPx()) },
-                        onDrawSurface = { drawRect(PicxyColors.SurfaceDark.copy(alpha = 0.72f)) }
+                        onDrawSurface = { drawRect(MonoColors.SurfaceDark.copy(alpha = 0.72f)) }
                     ).clip(shape)
-                } else m.background(PicxyColors.SurfaceDark)
+                } else m.background(MonoColors.SurfaceDark)
             }
-            .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, shape)
+            .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, shape)
             .padding(22.dp)
         Column(modifier = container.then(modifier)) {
             if (title != null) {
                 Text(
                     title,
                     style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    color = PicxyColors.PureWhite
+                    color = MonoColors.PureWhite
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
             }
@@ -598,11 +598,11 @@ fun Modifier.glassSheet(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = { vibrancy(); blur(8f.dp.toPx()); lens(16f.dp.toPx(), 30f.dp.toPx()) },
-                    onDrawSurface = { drawRect(PicxyColors.SurfaceElevated.copy(alpha = alpha)) }
+                    onDrawSurface = { drawRect(MonoColors.SurfaceElevated.copy(alpha = alpha)) }
                 ).clip(shape)
-            } else m.background(PicxyColors.SurfaceElevated.copy(alpha = 0.97f))
+            } else m.background(MonoColors.SurfaceElevated.copy(alpha = 0.97f))
         }
-        .border(PicxyDimensions.hairline, PicxyColors.SubtleBorder, shape)
+        .border(PicxyDimensions.hairline, MonoColors.SubtleBorder, shape)
 }
 
 /** Standard dimming scrim behind modal glass content. */
@@ -611,7 +611,7 @@ fun GlassScrim(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PicxyColors.PureBlack.copy(alpha = 0.62f))
+            .background(MonoColors.PureBlack.copy(alpha = 0.62f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
